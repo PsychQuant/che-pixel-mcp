@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
   "name": "che-pixel-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "像素圖形操作 MCP Server. Swift 原生，Core Image 驅動，本地運算，不依賴外部 API。",
   "author": {
     "name": "Che Cheng"
