@@ -1,5 +1,6 @@
 import XCTest
 import CoreImage
+import CheMCPKit
 @testable import ChePixelMCPCore
 
 final class ChePixelMCPTests: XCTestCase {
@@ -290,8 +291,8 @@ final class ChePixelMCPTests: XCTestCase {
 
     func testPreview() throws {
         let doc = PixelDocument(width: 1000, height: 1000, color: .white)
-        let base64 = try PixelExporter.preview(document: doc, maxDimension: 256)
-        XCTAssertFalse(base64.isEmpty)
+        let png = try PixelExporter.preview(document: doc, maxDimension: 256)
+        XCTAssertFalse(png.isEmpty)
     }
 
     // MARK: - Save/Reopen Round-Trip
@@ -337,5 +338,24 @@ final class ChePixelMCPTests: XCTestCase {
         let doc = PixelDocument(width: 200, height: 200, color: .white)
         try doc.noiseReduction(level: 0.05, sharpness: 0.3)
         XCTAssertNotNil(doc.renderCGImage())
+    }
+}
+
+final class PixelToolCallTests: XCTestCase {
+    private func call(_ server: ChePixelMCPServer, _ name: String, _ json: String) async throws -> CallTool.Result {
+        let arguments = try JSONDecoder().decode([String: Value].self, from: Data(json.utf8))
+        let result = await server.handleToolCall(.init(name: name, arguments: arguments))
+        XCTAssertNotEqual(result.isError, true, "\(result.content)")
+        return result
+    }
+
+    /// The numbers come as text, as models send them now and then.
+    func testAPreviewIsAPNGImage() async throws {
+        let server = try await ChePixelMCPServer()
+        _ = try await call(server, "create_document", #"{"doc_id":"d","width":"40","height":20}"#)
+        let result = try await call(server, "get_preview", #"{"doc_id":"d","max_dimension":"10"}"#)
+        guard case .image(let png, let mimeType, _, _)? = result.content.last else { return XCTFail("\(result.content)") }
+        XCTAssertEqual(mimeType, "image/png")
+        XCTAssertEqual([UInt8](png.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
     }
 }
