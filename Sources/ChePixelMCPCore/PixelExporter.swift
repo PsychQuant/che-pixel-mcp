@@ -62,7 +62,7 @@ public struct PixelExporter {
         #endif
     }
 
-    public static func preview(document: PixelDocument, maxDimension: Int = 512) throws -> String {
+    public static func preview(document: PixelDocument, maxDimension: Int = 512) throws -> Data {
         let w = document.width
         let h = document.height
         let scale = min(Double(maxDimension) / Double(w), Double(maxDimension) / Double(h), 1.0)
@@ -74,8 +74,7 @@ public struct PixelExporter {
             doc = previewDoc
         }
 
-        let data = try exportData(document: doc, format: .png)
-        return data.base64EncodedString()
+        return try exportData(document: doc, format: .png)
     }
 
     // MARK: - Private Export Helpers

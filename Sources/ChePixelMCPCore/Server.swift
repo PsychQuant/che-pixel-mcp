@@ -1,18 +1,29 @@
 import Foundation
-import MCP
+import CheMCPKit
 import CoreImage
 
 // MARK: - Value Extensions
 
 extension Value {
-    var asDouble: Double? { Double(self, strict: false) }
-    var asInt: Int? { Int(self, strict: false) }
-    var asBool: Bool? { Bool(self, strict: false) }
+    /// A number, or text that holds one: models send both.
+    var asDouble: Double? { numberValue ?? stringValue.flatMap(Double.init) }
+    /// A whole number, or text that holds one.
+    var asInt: Int? { intValue ?? doubleValue.flatMap { Int(exactly: $0) } ?? stringValue.flatMap(Int.init) }
+    /// A boolean, or a common way to write one.
+    var asBool: Bool? {
+        if let boolValue { return boolValue }
+        if let asInt, stringValue == nil { return [0: false, 1: true][asInt] }
+        switch stringValue {
+        case "true", "t", "yes", "y", "on", "1": return true
+        case "false", "f", "no", "n", "off", "0": return false
+        default: return nil
+        }
+    }
 }
 
-public class ChePixelMCPServer {
+/// An actor, so that tools run one at a time: they change the documents that it holds.
+public actor ChePixelMCPServer {
     private let server: Server
-    private let transport: StdioTransport
     private let tools: [Tool]
     private let manager = PixelDocumentManager()
 
@@ -23,13 +34,12 @@ public class ChePixelMCPServer {
             version: "0.1.0",
             capabilities: .init(tools: .init())
         )
-        transport = StdioTransport()
         await registerHandlers()
     }
 
-    public func run() async throws {
-        try await server.start(transport: transport)
-        await server.waitUntilCompleted()
+    /// Serves standard input and output until the input ends, and then ends the process.
+    public func run() async -> Never {
+        await StdioServer.run(server)
     }
 
     // MARK: - Tool Definition Helpers
@@ -354,11 +364,11 @@ public class ChePixelMCPServer {
     // MARK: - Handler Registration
 
     private func registerHandlers() async {
-        await server.withMethodHandler(ListTools.self) { [tools] _ in
+        await server.setHandler(for: ListTools.self) { [tools] _, _ in
             ListTools.Result(tools: tools)
         }
 
-        await server.withMethodHandler(CallTool.self) { [weak self] params in
+        await server.setHandler(for: CallTool.self) { [weak self] params, _ in
             guard let self else {
                 return CallTool.Result(content: [.text("Server unavailable")], isError: true)
             }
@@ -368,7 +378,7 @@ public class ChePixelMCPServer {
 
     // MARK: - Tool Dispatch
 
-    private func handleToolCall(_ params: CallTool.Parameters) async -> CallTool.Result {
+    func handleToolCall(_ params: CallTool.Parameters) -> CallTool.Result {
         let args = params.arguments ?? [:]
 
         do {
@@ -858,10 +868,10 @@ public class ChePixelMCPServer {
     private func handleGetPreview(_ args: [String: Value]) throws -> CallTool.Result {
         let doc = try requireDoc(args)
         let maxDim = args["max_dimension"]?.asInt ?? 512
-        let base64 = try PixelExporter.preview(document: doc, maxDimension: maxDim)
+        let png = try PixelExporter.preview(document: doc, maxDimension: maxDim)
         return CallTool.Result(content: [
             .text("Preview (\(doc.width)×\(doc.height), max \(maxDim)px):"),
-            .image(data: base64, mimeType: "image/png", metadata: nil)
+            .image(png, mimeType: "image/png")
         ])
     }
 
